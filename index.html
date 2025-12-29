@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>ДУЭЛЬ Онлайн</title>
+<style>
+body{background:#111;color:#fff;font-family:Arial;text-align:center}
+button{padding:10px 15px;margin:5px;font-size:16px}
+.off{opacity:.4;pointer-events:none}
+#chat{border:1px solid #555;height:120px;overflow:auto;margin:10px}
+</style>
+</head>
+<body>
+
+<h1>⚔ ДУЭЛЬ Онлайн</h1>
+<div id="room"></div>
+<canvas id="qr"></canvas>
+
+<h3 id="status"></h3>
+
+<div id="select">
+<h3>Выбери персонажа</h3>
+<button onclick="pick('warrior')">⚔ Воин</button>
+<button onclick="pick('mage')">🔮 Маг</button>
+<button onclick="pick('tank')">🛡 Танк</button>
+<button onclick="pick('assassin')">🗡 Ассасин</button>
+<button onclick="pick('healer')">💊 Лекарь</button>
+</div>
+
+<p>HP1: <span id="hp1">20</span></p>
+<p>HP2: <span id="hp2">20</span></p>
+
+<button id="attack">⚔ Атака</button>
+<button id="skill">✨ Способность</button>
+
+<h3>💬 Чат</h3>
+<div id="chat"></div>
+<input id="msg"><button onclick="send()">➤</button>
+
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getDatabase,ref,onValue,runTransaction,push}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import QRCode from "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm";
+
+const app=initializeApp({
+ apiKey:"AIzaSyDCgM4sN_T9L4lY1wTvYi77EO7Y6TSqlLM",
+ databaseURL:"https://duel-game3000-default-rtdb.europe-west1.firebasedatabase.app"
+});
+const db=getDatabase(app);
+
+const room=new URLSearchParams(location.search).get("room")||Math.random().toString(36).slice(2,7);
+document.getElementById("room").innerText="Комната: "+room;
+QRCode.toCanvas(document.getElementById("qr"),location.href);
+
+const refRoom=ref(db,"rooms/"+room);
+const refChat=ref(db,"chat/"+room);
+let me=null;
+
+runTransaction(refRoom,d=>{
+ if(!d)return{hp1:20,hp2:20,turn:1};
+ if(!d.p2)d.p2=true;
+ return d;
+});
+
+onValue(refRoom,s=>{
+ const d=s.val(); if(!d)return;
+ document.getElementById("hp1").innerText=d.hp1;
+ document.getElementById("hp2").innerText=d.hp2;
+
+ if(!me){
+  me=!d.player1?1:!d.player2?2:Number(localStorage.p);
+  localStorage.p=me;
+ }
+
+ document.getElementById("status").innerText=
+ d.hp1<=0?"🏆 Победа игрока 2":
+ d.hp2<=0?"🏆 Победа игрока 1":
+ "Ты игрок "+me+" | Ход "+d.turn;
+
+ document.getElementById("attack").className=d.turn===me?"":"off";
+ document.getElementById("skill").className=d.turn===me?"":"off";
+});
+
+window.pick=p=>{
+ runTransaction(refRoom,d=>{
+  d["char"+me]=p; return d;
+ });
+ document.getElementById("select").style.display="none";
+};
+
+document.getElementById("attack").onclick=()=>act(2);
+document.getElementById("skill").onclick=()=>act(4,true);
+
+function act(dmg,skill){
+ runTransaction(refRoom,d=>{
+  if(d.turn!==me)return d;
+  let t=me===1?"hp2":"hp1";
+  d[t]-=dmg;
+  d.turn=d.turn===1?2:1;
+  return d;
+ });
+}
+
+onValue(refChat,s=>{
+ document.getElementById("chat").innerHTML="";
+ s.forEach(m=>{
+  document.getElementById("chat").innerHTML+=m.val()+"<br>";
+ });
+});
+
+window.send=()=>{
+ push(refChat,"Игрок "+me+": "+msg.value);
+ msg.value="";
+};
+</script>
+</body>
+</html>
